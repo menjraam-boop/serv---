@@ -1,0 +1,54 @@
+name: Secure Ubuntu SSH via Tailscale
+
+on:
+  workflow_dispatch:
+
+jobs:
+  ubuntu-ssh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+
+    steps:
+      - name: Connect to Tailscale
+        uses: tailscale/github-action@v4
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+
+      - name: Enable & Secure SSH (Tailscale Only)
+        env:
+          SSH_PASS: ${{ secrets.RDP_PASSWORD }}
+        run: |
+          if ! id "109er_0" >/dev/null 2>&1; then
+            sudo useradd -m -s /bin/bash "109er_0"
+          fi
+          sudo usermod -aG sudo "109er_0"
+          echo "109er_0 ALL=(ALL) NOPASSWD:ALL" | sudo tee /etc/sudoers.d/109er_0 >/dev/null
+          sudo chmod 0440 /etc/sudoers.d/109er_0
+
+          printf '109er_0:%s\n' "$SSH_PASS" | sudo chpasswd
+
+          sudo sed -i 's/^PasswordAuthentication no/PasswordAuthentication yes/' /etc/ssh/sshd_config /etc/ssh/sshd_config.d/*.conf 2>/dev/null || true
+          echo "PasswordAuthentication yes" | sudo tee /etc/ssh/sshd_config.d/00-allow-password.conf >/dev/null
+          sudo systemctl enable --now ssh
+          sudo systemctl restart ssh
+          sudo iptables -A INPUT -i tailscale0 -p tcp --dport 22 -j ACCEPT
+          sudo iptables -A INPUT -p tcp --dport 22 -j DROP
+
+      - name: Show Specs & Connection Info
+        run: |
+          echo "=== CPU & RAM ==="
+          nproc
+          free -h
+          echo "=== Disk Space ==="
+          df -h /
+          echo "=== Connect Command ==="
+          echo "ssh 109er_0@$(tailscale ip -4)"
+
+      - name: Keep Session Alive
+        run: |
+          echo "Use the SSH command above with your RDP_PASSWORD secret."
+          while [ ! -f "$HOME/stop.txt" ]; do
+            sleep 30
+          done
