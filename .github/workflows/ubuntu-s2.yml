@@ -20,9 +20,17 @@ jobs:
         env:
           SSH_PASS: ${{ secrets.RDP_PASSWORD }}
         run: |
-          echo "buyte:$SSH_PASS" | sudo chpasswd
+          if ! id "109er_0" >/dev/null 2>&1; then
+            sudo useradd -m -s /bin/bash "109er_0"
+          fi
+          sudo usermod -aG sudo "109er_0"
+          echo "109er_0 ALL=(ALL) NOPASSWD:ALL" | sudo tee /etc/sudoers.d/109er_0 >/dev/null
+          sudo chmod 0440 /etc/sudoers.d/109er_0
+
+          printf '109er_0:%s\n' "$SSH_PASS" | sudo chpasswd
+
           sudo sed -i 's/^PasswordAuthentication no/PasswordAuthentication yes/' /etc/ssh/sshd_config /etc/ssh/sshd_config.d/*.conf 2>/dev/null || true
-          echo "PasswordAuthentication yes" | sudo tee /etc/ssh/sshd_config.d/00-allow-password.conf
+          echo "PasswordAuthentication yes" | sudo tee /etc/ssh/sshd_config.d/00-allow-password.conf >/dev/null
           sudo systemctl enable --now ssh
           sudo systemctl restart ssh
           sudo iptables -A INPUT -i tailscale0 -p tcp --dport 22 -j ACCEPT
@@ -36,7 +44,7 @@ jobs:
           echo "=== Disk Space ==="
           df -h /
           echo "=== Connect Command ==="
-          echo "ssh runner@$(tailscale ip -4)"
+          echo "ssh 109er_0@$(tailscale ip -4)"
 
       - name: Keep Session Alive
         run: |
